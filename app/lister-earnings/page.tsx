@@ -90,6 +90,8 @@ export default function ListerEarningsPage() {
         .from("earnings")
         .select("*")
         .eq("user_id", user.id)
+        // Referral commissions have their own payout flow.
+        .neq("type", "referral")
         .order("created_at", { ascending: false }),
       supabase
         .from("withdrawal_requests")

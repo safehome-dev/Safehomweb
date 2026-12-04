@@ -12,6 +12,7 @@ import {
   Heart,
   Calendar,
   Share2,
+  Gift,
   ChevronLeft,
   ChevronRight,
   Video as VideoIcon,
@@ -21,7 +22,8 @@ import { toast } from "sonner";
 
 import { SiteShell } from "@/components/site-shell";
 import { OpenInApp } from "@/components/open-in-app";
-import { appLink } from "@/lib/app-links";
+import { appLink, openAppOrStore } from "@/lib/app-links";
+import { usePlatform } from "@/lib/use-platform";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -52,6 +54,26 @@ export default function PropertyDetailPage() {
   const [lightbox, setLightbox] = useState(false);
   const [favorite, setFavorite] = useState(false);
   const [loading, setLoading] = useState(true);
+  const platform = usePlatform();
+  // Referral code of whoever shared the link this page was opened from. Read
+  // in the browser only; it never changes the rendered markup, just where the
+  // app button points and what gets recorded.
+  const [refCode] = useState<string | null>(() =>
+    typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("ref")
+  );
+
+  // Once signed in, the visit is recorded against the account, so a booking
+  // made later in the app still credits whoever shared the link.
+  useEffect(() => {
+    if (!refCode || !id || !user) return;
+    void supabase.rpc("record_referral_visit", { p_code: refCode, p_property_id: id });
+  }, [refCode, id, user, supabase]);
+
+  /** Opens this listing in the app, carrying the referral code along. */
+  const propertyDeepLink = (propertyId: string) =>
+    refCode
+      ? `${appLink.property(propertyId)}?ref=${encodeURIComponent(refCode)}`
+      : appLink.property(propertyId);
 
   useEffect(() => {
     // Listings are for signed-in users only; the gate below asks them to sign in.
@@ -145,7 +167,10 @@ export default function PropertyDetailPage() {
 
   async function share() {
     if (!property) return;
-    const url = `${window.location.origin}${propertyHref(property)}`;
+    // The sharer's own code, so a booking through this link earns them £30.
+    const { data: code } = user ? await supabase.rpc("my_referral_code") : { data: null };
+    const query = code ? `?ref=${encodeURIComponent(code as string)}` : "";
+    const url = `${window.location.origin}${propertyHref(property)}${query}`;
     const data = {
       title: property.title,
       text: `${property.title} — ${property.location_city}, ${property.location_country}`,
@@ -199,7 +224,9 @@ export default function PropertyDetailPage() {
   }, [lightbox, goPrev, goNext]);
 
   if (!authLoading && !user) {
-    const here = typeof window !== "undefined" ? window.location.pathname : "/";
+    // Keep ?ref= so the referral survives the trip through sign-in.
+    const here =
+      typeof window !== "undefined" ? window.location.pathname + window.location.search : "/";
     return (
       <SiteShell>
         <div className="container mx-auto max-w-md px-4 py-20 text-center">
@@ -538,23 +565,32 @@ export default function PropertyDetailPage() {
                 <Share2 className="size-4" /> Share
               </Button>
             </div>
+            {/* Booking and payment happen in the app, so this opens it there. */}
             <Button
               variant="secondary"
               className="w-full"
-              onClick={() => {
-                if (!user) {
-                  router.push("/login");
-                  return;
-                }
-                router.push(`${propertyHref(property)}/book`);
-              }}
+              onClick={() => openAppOrStore(propertyDeepLink(property.id), platform)}
             >
-              Book property
+              Book in the app
             </Button>
+            {user?.id !== property.lister_id && (
+              <button
+                type="button"
+                onClick={share}
+                className="w-full text-left rounded-lg border border-amber-200 bg-amber-50 p-3 flex gap-3 items-start hover:bg-amber-100 transition"
+              >
+                <Gift className="size-5 text-amber-700 shrink-0 mt-0.5" />
+                <span className="text-sm text-amber-900">
+                  <span className="font-semibold block">Share &amp; earn £30</span>
+                  Share this property. If someone books and pays for it through SafeHome
+                  using your link within 30 days, you earn £30.
+                </span>
+              </button>
+            )}
           </Card>
 
           <OpenInApp
-            deepLink={appLink.property(property.id)}
+            deepLink={propertyDeepLink(property.id)}
             label="this listing"
             className="mt-4"
           />

@@ -102,6 +102,13 @@ export default function TermsOfService() {
           <p className="text-gray-700 leading-relaxed">
             SafeHome may offer free and paid features. Any applicable fees will be clearly disclosed before you incur charges. We reserve the right to introduce, modify, or discontinue fees for any part of the service with reasonable notice. All fees are non-refundable unless otherwise stated.
           </p>
+          <h3 className="text-lg font-semibold mt-5 mb-2">Property referral rewards</h3>
+          <p className="text-gray-700 leading-relaxed">
+            Signed-in users can share a property using the share button in the App or on our website. If another user opens your link and, within 30 days, books and pays for that property through SafeHome, you earn a reward of £30. Bookings arranged or paid outside SafeHome do not qualify, and you cannot earn a reward on your own listing or your own booking. Only the most recent link opened before the booking counts.
+          </p>
+          <p className="text-gray-700 leading-relaxed mt-3">
+            Rewards appear under Referral Earnings in your profile. To be paid, use the Withdraw button, which opens an email to our team; we will reply to arrange payment. We may withhold or reverse rewards linked to cancelled, refunded or fraudulent bookings, and we may change or end the referral programme at any time. Rewards earned before a change will still be honoured.
+          </p>
         </section>
 
         <section>

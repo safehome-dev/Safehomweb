@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Loader2, ShieldAlert, ShieldCheck } from "lucide-react";
+import { Gift, Loader2, ShieldAlert, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
 
 import { AdminShell } from "@/components/admin-shell";
@@ -15,25 +15,77 @@ import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { avatarFallback } from "@/lib/fallback-image";
 import type { Profile } from "@/lib/types/database";
 
+/** One £30 referral commission, as admin_referral_commissions returns it. */
+type Commission = {
+  id: string;
+  referrer_id: string;
+  referrer_email: string | null;
+  amount: number;
+  status: "unpaid" | "requested" | "paid";
+  property_title: string | null;
+  referred_user_name: string | null;
+  created_at: string;
+  paid_at: string | null;
+};
+
+const isOwed = (c: Commission) => c.status !== "paid";
+
 export default function AdminUsersPage() {
   const supabase = getSupabaseBrowserClient();
   const [rows, setRows] = useState<Profile[]>([]);
   const [loading, setLoading] = useState(true);
   const [q, setQ] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
+  const [commissions, setCommissions] = useState<Commission[]>([]);
+  const [owedOnly, setOwedOnly] = useState(false);
+  const [open, setOpen] = useState<string | null>(null);
 
   useEffect(() => {
     (async () => {
       setLoading(true);
-      const { data } = await supabase
-        .from("profiles")
-        .select("*")
-        .order("created_at", { ascending: false })
-        .limit(300);
+      const [{ data }, { data: owed, error }] = await Promise.all([
+        supabase
+          .from("profiles")
+          .select("*")
+          .order("created_at", { ascending: false })
+          .limit(300),
+        supabase.rpc("admin_referral_commissions"),
+      ]);
       setRows((data ?? []) as Profile[]);
+      if (error) toast.error(`Referral commissions: ${error.message}`);
+      setCommissions((owed ?? []) as Commission[]);
       setLoading(false);
     })();
   }, [supabase]);
+
+  const commissionsFor = (userId: string) => commissions.filter((c) => c.referrer_id === userId);
+  const owedTo = (userId: string) =>
+    commissionsFor(userId)
+      .filter(isOwed)
+      .reduce((total, c) => total + Number(c.amount), 0);
+  const owedIds = new Set(commissions.filter(isOwed).map((c) => c.referrer_id));
+  const totalOwed = commissions.filter(isOwed).reduce((t, c) => t + Number(c.amount), 0);
+
+  async function setPaid(c: Commission, paid: boolean) {
+    setBusy(c.id);
+    const { error } = await supabase.rpc("admin_set_referral_paid", {
+      p_earning_id: c.id,
+      p_paid: paid,
+    });
+    setBusy(null);
+    if (error) {
+      toast.error(error.message);
+      return;
+    }
+    setCommissions((prev) =>
+      prev.map((x) =>
+        x.id === c.id
+          ? { ...x, status: paid ? "paid" : "unpaid", paid_at: paid ? new Date().toISOString() : null }
+          : x
+      )
+    );
+    toast.success(paid ? "Marked as paid" : "Marked as not paid");
+  }
 
   async function toggleSuspend(p: Profile) {
     setBusy(p.id);
@@ -70,13 +122,15 @@ export default function AdminUsersPage() {
     }
   }
 
-  const filtered = q
-    ? rows.filter((r) =>
-        `${r.name ?? ""} ${r.city ?? ""} ${r.phone ?? ""}`
+  const filtered = rows.filter(
+    (r) =>
+      (!owedOnly || owedIds.has(r.id)) &&
+      (!q ||
+        // Payout emails arrive from the user's address, so it is searchable too.
+        `${r.name ?? ""} ${r.city ?? ""} ${r.phone ?? ""} ${commissionsFor(r.id)[0]?.referrer_email ?? ""}`
           .toLowerCase()
-          .includes(q.toLowerCase())
-      )
-    : rows;
+          .includes(q.toLowerCase()))
+  );
 
   return (
     <AdminShell title="Users">
@@ -85,6 +139,22 @@ export default function AdminUsersPage() {
         value={q}
         onChange={(e) => setQ(e.target.value)}
       />
+      <button
+        type="button"
+        onClick={() => setOwedOnly((v) => !v)}
+        className={`w-full flex items-center gap-2 rounded-lg border px-3 py-2 text-sm font-medium transition ${
+          owedOnly
+            ? "bg-amber-700 border-amber-700 text-white"
+            : "bg-amber-50 border-amber-200 text-amber-900 hover:bg-amber-100"
+        }`}
+      >
+        <Gift className="size-4" />
+        <span className="flex-1 text-left">
+          Owed referral commission: {owedIds.size} user{owedIds.size === 1 ? "" : "s"} · £
+          {totalOwed.toLocaleString()}
+        </span>
+        <span className="text-xs">{owedOnly ? "Show all" : "Show only these"}</span>
+      </button>
       {loading ? (
         <div className="text-center py-10 text-muted-foreground">
           <Loader2 className="size-5 animate-spin mx-auto" />
@@ -119,6 +189,17 @@ export default function AdminUsersPage() {
                   <div className="text-xs text-muted-foreground line-clamp-1">
                     {p.user_type ?? "—"} · {p.city ?? ""}
                   </div>
+                  {commissionsFor(p.id).length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setOpen(open === p.id ? null : p.id)}
+                      className="mt-1 text-xs font-semibold text-amber-700 hover:underline"
+                    >
+                      {owedTo(p.id) > 0 ? `Owed £${owedTo(p.id)}` : "Referrals paid"} ·{" "}
+                      {commissionsFor(p.id).length} commission
+                      {commissionsFor(p.id).length === 1 ? "" : "s"} {open === p.id ? "▲" : "▼"}
+                    </button>
+                  )}
                 </div>
                 <Button
                   size="sm"
@@ -137,6 +218,41 @@ export default function AdminUsersPage() {
                   {p.is_suspended ? "Unsuspend" : "Suspend"}
                 </Button>
               </Card>
+              {open === p.id && (
+                <Card className="mt-1 p-3 space-y-2 bg-amber-50/60">
+                  {commissionsFor(p.id)[0]?.referrer_email && (
+                    <div className="text-xs text-muted-foreground">
+                      Pay to: <span className="font-medium">{commissionsFor(p.id)[0].referrer_email}</span>
+                    </div>
+                  )}
+                  {commissionsFor(p.id).map((c) => (
+                    <div key={c.id} className="flex items-center gap-3 border-t border-amber-200 pt-2">
+                      <div className="flex-1 min-w-0">
+                        <div className="text-sm font-medium line-clamp-1">
+                          £{Number(c.amount)} · {c.property_title ?? "Property"}
+                        </div>
+                        <div className="text-xs text-muted-foreground">
+                          {new Date(c.created_at).toLocaleDateString()}
+                          {c.referred_user_name ? ` · booked by ${c.referred_user_name}` : ""}
+                          {c.status === "requested" ? " · payout requested" : ""}
+                          {c.paid_at ? ` · paid ${new Date(c.paid_at).toLocaleDateString()}` : ""}
+                        </div>
+                      </div>
+                      <Badge variant={c.status === "paid" ? "default" : "outline"}>
+                        {c.status === "paid" ? "Paid" : "Not paid"}
+                      </Badge>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={busy === c.id}
+                        onClick={() => setPaid(c, c.status !== "paid")}
+                      >
+                        {c.status === "paid" ? "Mark not paid" : "Mark paid"}
+                      </Button>
+                    </div>
+                  ))}
+                </Card>
+              )}
             </li>
           ))}
         </ul>
