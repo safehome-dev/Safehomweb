@@ -65,8 +65,8 @@ export function truncate(text: string | null | undefined, max = 160): string {
 
 /** Builds the full metadata object for one shareable page. */
 export function pageMetadata(opts: {
-  /** The search-result title; the root layout appends "| SafeHome". */
-  title: string;
+  /** The search-result title; the root layout appends "| SafeHome" unless it is `{ absolute }`. */
+  title: NonNullable<Metadata["title"]>;
   /** The bold line in a chat preview. Shorter than `title`. */
   shareTitle: string;
   description: string;

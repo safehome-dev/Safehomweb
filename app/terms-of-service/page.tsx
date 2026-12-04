@@ -104,7 +104,7 @@ export default function TermsOfService() {
           </p>
           <h3 className="text-lg font-semibold mt-5 mb-2">Property referral rewards</h3>
           <p className="text-gray-700 leading-relaxed">
-            Signed-in users can share a property using the share button in the App or on our website. If another user opens your link and, within 30 days, books and pays for that property through SafeHome, you earn a reward of £30. Bookings arranged or paid outside SafeHome do not qualify, and you cannot earn a reward on your own listing or your own booking. Only the most recent link opened before the booking counts.
+            Signed-in users can share two kinds of link from a property&apos;s share button in the App or on our website. With an invite link (&ldquo;Invite friends &amp; earn £30&rdquo;), you earn a reward of £30 if the person you invited signs up and, within 30 days, books and pays for any property through SafeHome. With a property link (&ldquo;Share this property&rdquo;), you earn £30 if the person books and pays for that property within 30 days. Bookings arranged or paid outside SafeHome do not qualify, and you cannot earn a reward on your own listing or your own booking. Only the most recent link opened before the booking counts.
           </p>
           <p className="text-gray-700 leading-relaxed mt-3">
             Rewards appear under Referral Earnings in your profile. To be paid, use the Withdraw button, which opens an email to our team; we will reply to arrange payment. We may withhold or reverse rewards linked to cancelled, refunded or fraudulent bookings, and we may change or end the referral programme at any time. Rewards earned before a change will still be honoured.

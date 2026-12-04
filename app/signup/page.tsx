@@ -28,10 +28,17 @@ export default function SignUpPage() {
   const [agree, setAgree] = useState(false);
   const [agreeError, setAgreeError] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  // Where to go after signing up, e.g. back to an invite's property. Same-site
+  // paths only, as on the login page.
+  const [next] = useState(() => {
+    const raw =
+      typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("next");
+    return raw?.startsWith("/") && !raw.startsWith("//") ? raw : "/";
+  });
 
   useEffect(() => {
-    if (!loading && user) router.replace("/");
-  }, [user, loading, router]);
+    if (!loading && user) router.replace(next);
+  }, [user, loading, router, next]);
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -46,7 +53,7 @@ export default function SignUpPage() {
       toast.error(error);
     } else {
       toast.success("Check your email to confirm your account.");
-      router.replace("/login");
+      router.replace(next === "/" ? "/login" : `/login?next=${encodeURIComponent(next)}`);
     }
   }
 
@@ -161,7 +168,7 @@ export default function SignUpPage() {
                 setAgreeError(true);
                 return;
               }
-              signInWithGoogle();
+              signInWithGoogle(next);
             }}
           >
             Continue with Google
@@ -169,7 +176,10 @@ export default function SignUpPage() {
 
           <p className="text-center text-sm text-muted-foreground mt-6">
             Already have an account?{" "}
-            <Link href="/login" className="text-primary font-medium">
+            <Link
+              href={next === "/" ? "/login" : `/login?next=${encodeURIComponent(next)}`}
+              className="text-primary font-medium"
+            >
               Sign in
             </Link>
           </p>

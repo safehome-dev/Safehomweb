@@ -5,6 +5,7 @@ import "./globals.css";
 import { AuthProvider } from "@/lib/providers/auth-provider";
 import { CurrencyProvider } from "@/lib/providers/currency-provider";
 import { Toaster } from "@/components/ui/sonner";
+import { ReferralCapture } from "@/components/referral-capture";
 import { SITE_NAME, SITE_URL } from "@/lib/seo";
 
 const inter = Inter({
@@ -66,6 +67,7 @@ export default function RootLayout({
         <AuthProvider>
           <CurrencyProvider>
             {children}
+            <ReferralCapture />
             <Toaster richColors position="top-center" />
           </CurrencyProvider>
         </AuthProvider>

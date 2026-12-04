@@ -24,6 +24,7 @@ import { SiteShell } from "@/components/site-shell";
 import { OpenInApp } from "@/components/open-in-app";
 import { appLink, openAppOrStore } from "@/lib/app-links";
 import { usePlatform } from "@/lib/use-platform";
+import { captureReferral, INVITE_BODY, INVITE_HEADLINE } from "@/lib/referrals";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -62,12 +63,12 @@ export default function PropertyDetailPage() {
     typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("ref")
   );
 
-  // Once signed in, the visit is recorded against the account, so a booking
+  // Recorded against the account (or kept until they sign in), so a booking
   // made later in the app still credits whoever shared the link.
   useEffect(() => {
-    if (!refCode || !id || !user) return;
-    void supabase.rpc("record_referral_visit", { p_code: refCode, p_property_id: id });
-  }, [refCode, id, user, supabase]);
+    if (!refCode || !id || authLoading) return;
+    void captureReferral(supabase, !!user, refCode, id, "property");
+  }, [refCode, id, user, authLoading, supabase]);
 
   /** Opens this listing in the app, carrying the referral code along. */
   const propertyDeepLink = (propertyId: string) =>
@@ -162,6 +163,29 @@ export default function PropertyDetailPage() {
       await supabase.from("wishlists").insert({ user_id: user.id, property_id: property.id });
       setFavorite(true);
       toast.success("Saved to wishlist");
+    }
+  }
+
+  /** "Invite friends & earn £30": the /join page for this property, with the sharer's code. */
+  async function shareInvite() {
+    if (!property) return;
+    const { data: code } = user ? await supabase.rpc("my_referral_code") : { data: null };
+    const query = code ? `?ref=${encodeURIComponent(code as string)}` : "";
+    const url = `${window.location.origin}${propertyHref(property).replace(/^\/property\//, "/join/")}${query}`;
+    const text = `${INVITE_HEADLINE}\n\n${INVITE_BODY}`;
+    if (typeof navigator.share === "function") {
+      try {
+        await navigator.share({ title: "Join SafeHome", text, url });
+        return;
+      } catch (err) {
+        if ((err as DOMException)?.name === "AbortError") return;
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(`${text}\n\n${url}`);
+      toast.success("Invite link copied to clipboard");
+    } catch {
+      toast.error("Could not copy the invite link.");
     }
   }
 
@@ -576,14 +600,14 @@ export default function PropertyDetailPage() {
             {user?.id !== property.lister_id && (
               <button
                 type="button"
-                onClick={share}
+                onClick={shareInvite}
                 className="w-full text-left rounded-lg border border-amber-200 bg-amber-50 p-3 flex gap-3 items-start hover:bg-amber-100 transition"
               >
                 <Gift className="size-5 text-amber-700 shrink-0 mt-0.5" />
                 <span className="text-sm text-amber-900">
-                  <span className="font-semibold block">Share &amp; earn £30</span>
-                  Share this property. If someone books and pays for it through SafeHome
-                  using your link within 30 days, you earn £30.
+                  <span className="font-semibold block">Invite friends &amp; earn £30</span>
+                  Share an invite with this property. If someone signs up through it and
+                  books any property through SafeHome within 30 days, you earn £30.
                 </span>
               </button>
             )}
