@@ -4,10 +4,13 @@ import { OG_HEIGHT, OG_WIDTH } from "@/lib/seo";
 /**
  * Serves a listing photo as a small JPEG for link previews.
  *
- * Supabase's resize endpoint keeps the source format, so a PNG upload comes
- * back as an 800 KB PNG even at preview size, and WhatsApp drops anything that
- * heavy. Re-encoding here makes every preview a ~50-120 KB JPEG whatever was
- * uploaded.
+ * Phone photos are often several MB and WhatsApp silently drops preview images
+ * past a few hundred KB, so every preview is cropped to the card size and
+ * re-encoded here as a ~50-120 KB JPEG, whatever was uploaded.
+ *
+ * The original is fetched and resized here rather than through Supabase's
+ * image transformation endpoint: that is a plan feature, and when it stopped
+ * being available every preview lost its photo.
  *
  * Only images from this project's Storage are accepted, so the route can't be
  * used to proxy arbitrary URLs.
@@ -23,20 +26,23 @@ export async function GET(request: Request) {
     return new Response("Not found", { status: 404 });
   }
 
-  // Let Supabase do the crop first so we never pull a multi-MB original.
-  const resized = new URL(src.replace("/object/public/", "/render/image/public/"));
-  resized.searchParams.set("width", String(OG_WIDTH));
-  resized.searchParams.set("height", String(OG_HEIGHT));
-  resized.searchParams.set("resize", "cover");
-
-  const upstream = await fetch(resized, { next: { revalidate: 86400 } });
+  // Originals can be several MB, past what Next's data cache stores, so skip
+  // it: the CDN caches the small JPEG this returns instead.
+  const upstream = await fetch(src, { cache: "no-store" });
   if (!upstream.ok) return new Response("Not found", { status: 404 });
 
-  const jpeg = await sharp(Buffer.from(await upstream.arrayBuffer()))
-    .resize(OG_WIDTH, OG_HEIGHT, { fit: "cover" })
-    .flatten({ background: "#ffffff" })
-    .jpeg({ quality: 75, mozjpeg: true })
-    .toBuffer();
+  let jpeg: Buffer;
+  try {
+    jpeg = await sharp(Buffer.from(await upstream.arrayBuffer()))
+      .rotate() // honour the phone's EXIF orientation before cropping
+      .resize(OG_WIDTH, OG_HEIGHT, { fit: "cover" })
+      .flatten({ background: "#ffffff" })
+      .jpeg({ quality: 75, mozjpeg: true })
+      .toBuffer();
+  } catch {
+    // Not an image sharp can read (e.g. a HEIC upload).
+    return new Response("Not found", { status: 404 });
+  }
 
   return new Response(new Uint8Array(jpeg), {
     headers: {
