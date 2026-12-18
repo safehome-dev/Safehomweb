@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Gift, Loader2, ShieldAlert, ShieldCheck } from "lucide-react";
+import { Gift, Loader2, ShieldAlert, ShieldCheck, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 
 import { AdminShell } from "@/components/admin-shell";
@@ -30,6 +30,27 @@ type Commission = {
 
 const isOwed = (c: Commission) => c.status !== "paid";
 
+/** One host's live-gift earnings, as admin_gift_earnings returns it. */
+type GiftPayout = {
+  id: string;
+  amount: number;
+  gift_count: number;
+  status: "requested" | "paid";
+  created_at: string;
+  paid_at: string | null;
+  refunded_gbp: number;
+};
+
+type GiftHost = {
+  host_id: string;
+  host_email: string | null;
+  unrequested_gbp: number;
+  refunded_gbp: number;
+  payouts: GiftPayout[];
+};
+
+const gbp = (n: number) => `£${Number(n || 0).toFixed(2)}`;
+
 export default function AdminUsersPage() {
   const supabase = getSupabaseBrowserClient();
   const [rows, setRows] = useState<Profile[]>([]);
@@ -37,23 +58,27 @@ export default function AdminUsersPage() {
   const [q, setQ] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
   const [commissions, setCommissions] = useState<Commission[]>([]);
-  const [owedOnly, setOwedOnly] = useState(false);
+  const [owedFilter, setOwedFilter] = useState<"none" | "referral" | "gift">("none");
   const [open, setOpen] = useState<string | null>(null);
+  const [giftHosts, setGiftHosts] = useState<GiftHost[]>([]);
 
   useEffect(() => {
     (async () => {
       setLoading(true);
-      const [{ data }, { data: owed, error }] = await Promise.all([
+      const [{ data }, { data: owed, error }, { data: gifts, error: giftError }] = await Promise.all([
         supabase
           .from("profiles")
           .select("*")
           .order("created_at", { ascending: false })
           .limit(300),
         supabase.rpc("admin_referral_commissions"),
+        supabase.rpc("admin_gift_earnings"),
       ]);
       setRows((data ?? []) as Profile[]);
       if (error) toast.error(`Referral commissions: ${error.message}`);
       setCommissions((owed ?? []) as Commission[]);
+      if (giftError) toast.error(`Live gift earnings: ${giftError.message}`);
+      setGiftHosts((gifts ?? []) as unknown as GiftHost[]);
       setLoading(false);
     })();
   }, [supabase]);
@@ -65,6 +90,43 @@ export default function AdminUsersPage() {
       .reduce((total, c) => total + Number(c.amount), 0);
   const owedIds = new Set(commissions.filter(isOwed).map((c) => c.referrer_id));
   const totalOwed = commissions.filter(isOwed).reduce((t, c) => t + Number(c.amount), 0);
+
+  const giftHostFor = (userId: string) => giftHosts.find((h) => h.host_id === userId);
+  /** Withdrawals a host has requested and not yet been paid. */
+  const giftOwedTo = (userId: string) =>
+    (giftHostFor(userId)?.payouts ?? [])
+      .filter((p) => p.status === "requested")
+      .reduce((total, p) => total + Number(p.amount), 0);
+  const giftOwedIds = new Set(giftHosts.filter((h) => giftOwedTo(h.host_id) > 0).map((h) => h.host_id));
+  const totalGiftOwed = giftHosts.reduce((t, h) => t + giftOwedTo(h.host_id), 0);
+
+  async function setGiftPaid(hostId: string, payout: GiftPayout, paid: boolean) {
+    setBusy(payout.id);
+    const { error } = await supabase.rpc("admin_set_gift_payout_paid", {
+      p_payout_id: payout.id,
+      p_paid: paid,
+    });
+    setBusy(null);
+    if (error) {
+      toast.error(error.message);
+      return;
+    }
+    setGiftHosts((prev) =>
+      prev.map((h) =>
+        h.host_id !== hostId
+          ? h
+          : {
+              ...h,
+              payouts: h.payouts.map((p) =>
+                p.id === payout.id
+                  ? { ...p, status: paid ? "paid" : "requested", paid_at: paid ? new Date().toISOString() : null }
+                  : p
+              ),
+            }
+      )
+    );
+    toast.success(paid ? "Marked as paid" : "Marked as not paid");
+  }
 
   async function setPaid(c: Commission, paid: boolean) {
     setBusy(c.id);
@@ -124,10 +186,12 @@ export default function AdminUsersPage() {
 
   const filtered = rows.filter(
     (r) =>
-      (!owedOnly || owedIds.has(r.id)) &&
+      (owedFilter === "none" ||
+        (owedFilter === "referral" && owedIds.has(r.id)) ||
+        (owedFilter === "gift" && giftOwedIds.has(r.id))) &&
       (!q ||
         // Payout emails arrive from the user's address, so it is searchable too.
-        `${r.name ?? ""} ${r.city ?? ""} ${r.phone ?? ""} ${commissionsFor(r.id)[0]?.referrer_email ?? ""}`
+        `${r.name ?? ""} ${r.city ?? ""} ${r.phone ?? ""} ${commissionsFor(r.id)[0]?.referrer_email ?? ""} ${giftHostFor(r.id)?.host_email ?? ""}`
           .toLowerCase()
           .includes(q.toLowerCase()))
   );
@@ -141,9 +205,9 @@ export default function AdminUsersPage() {
       />
       <button
         type="button"
-        onClick={() => setOwedOnly((v) => !v)}
+        onClick={() => setOwedFilter((v) => (v === "referral" ? "none" : "referral"))}
         className={`w-full flex items-center gap-2 rounded-lg border px-3 py-2 text-sm font-medium transition ${
-          owedOnly
+          owedFilter === "referral"
             ? "bg-amber-700 border-amber-700 text-white"
             : "bg-amber-50 border-amber-200 text-amber-900 hover:bg-amber-100"
         }`}
@@ -153,7 +217,23 @@ export default function AdminUsersPage() {
           Owed referral commission: {owedIds.size} user{owedIds.size === 1 ? "" : "s"} · £
           {totalOwed.toLocaleString()}
         </span>
-        <span className="text-xs">{owedOnly ? "Show all" : "Show only these"}</span>
+        <span className="text-xs">{owedFilter === "referral" ? "Show all" : "Show only these"}</span>
+      </button>
+      <button
+        type="button"
+        onClick={() => setOwedFilter((v) => (v === "gift" ? "none" : "gift"))}
+        className={`w-full flex items-center gap-2 rounded-lg border px-3 py-2 text-sm font-medium transition ${
+          owedFilter === "gift"
+            ? "bg-amber-700 border-amber-700 text-white"
+            : "bg-amber-50 border-amber-200 text-amber-900 hover:bg-amber-100"
+        }`}
+      >
+        <Sparkles className="size-4" />
+        <span className="flex-1 text-left">
+          Owed live gift earnings: {giftOwedIds.size} user{giftOwedIds.size === 1 ? "" : "s"} ·{" "}
+          {gbp(totalGiftOwed)}
+        </span>
+        <span className="text-xs">{owedFilter === "gift" ? "Show all" : "Show only these"}</span>
       </button>
       {loading ? (
         <div className="text-center py-10 text-muted-foreground">
@@ -189,15 +269,20 @@ export default function AdminUsersPage() {
                   <div className="text-xs text-muted-foreground line-clamp-1">
                     {p.user_type ?? "—"} · {p.city ?? ""}
                   </div>
-                  {commissionsFor(p.id).length > 0 && (
+                  {(commissionsFor(p.id).length > 0 || giftHostFor(p.id)) && (
                     <button
                       type="button"
                       onClick={() => setOpen(open === p.id ? null : p.id)}
                       className="mt-1 text-xs font-semibold text-amber-700 hover:underline"
                     >
-                      {owedTo(p.id) > 0 ? `Owed £${owedTo(p.id)}` : "Referrals paid"} ·{" "}
-                      {commissionsFor(p.id).length} commission
-                      {commissionsFor(p.id).length === 1 ? "" : "s"} {open === p.id ? "▲" : "▼"}
+                      {commissionsFor(p.id).length > 0 &&
+                        `${owedTo(p.id) > 0 ? `Owed £${owedTo(p.id)}` : "Referrals paid"} · ${
+                          commissionsFor(p.id).length
+                        } commission${commissionsFor(p.id).length === 1 ? "" : "s"}`}
+                      {commissionsFor(p.id).length > 0 && giftHostFor(p.id) && " · "}
+                      {giftHostFor(p.id) &&
+                        (giftOwedTo(p.id) > 0 ? `Gifts owed ${gbp(giftOwedTo(p.id))}` : "Live gifts")}{" "}
+                      {open === p.id ? "▲" : "▼"}
                     </button>
                   )}
                 </div>
@@ -251,6 +336,50 @@ export default function AdminUsersPage() {
                       </Button>
                     </div>
                   ))}
+                  {giftHostFor(p.id) && (
+                    <div className="border-t border-amber-300 pt-2 space-y-2">
+                      <div className="text-sm font-semibold">Live gift earnings</div>
+                      {giftHostFor(p.id)!.host_email && (
+                        <div className="text-xs text-muted-foreground">
+                          Pay to: <span className="font-medium">{giftHostFor(p.id)!.host_email}</span>
+                        </div>
+                      )}
+                      <div className="text-xs text-muted-foreground">
+                        Not yet requested: {gbp(giftHostFor(p.id)!.unrequested_gbp)}
+                        {Number(giftHostFor(p.id)!.refunded_gbp) > 0 &&
+                          ` · Refunded gifts: ${gbp(giftHostFor(p.id)!.refunded_gbp)}`}
+                      </div>
+                      {giftHostFor(p.id)!.payouts.map((g) => (
+                        <div key={g.id} className="flex items-center gap-3 border-t border-amber-200 pt-2">
+                          <div className="flex-1 min-w-0">
+                            <div className="text-sm font-medium">
+                              {gbp(g.amount)} · {g.gift_count} gifts
+                            </div>
+                            <div className="text-xs text-muted-foreground">
+                              Requested {new Date(g.created_at).toLocaleDateString()}
+                              {g.paid_at ? ` · paid ${new Date(g.paid_at).toLocaleDateString()}` : ""}
+                            </div>
+                            {Number(g.refunded_gbp) > 0 && (
+                              <div className="text-xs text-red-600">
+                                ⚠️ {gbp(g.refunded_gbp)} of this was refunded by the buyer
+                              </div>
+                            )}
+                          </div>
+                          <Badge variant={g.status === "paid" ? "default" : "outline"}>
+                            {g.status === "paid" ? "Paid" : "Not paid"}
+                          </Badge>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={busy === g.id}
+                            onClick={() => setGiftPaid(p.id, g, g.status !== "paid")}
+                          >
+                            {g.status === "paid" ? "Mark not paid" : "Mark paid"}
+                          </Button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </Card>
               )}
             </li>

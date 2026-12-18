@@ -109,6 +109,14 @@ export default function TermsOfService() {
           <p className="text-gray-700 leading-relaxed mt-3">
             Rewards appear under Referral Earnings in your profile. To be paid, use the Withdraw button, which opens an email to our team; we will reply to arrange payment. We may withhold or reverse rewards linked to cancelled, refunded or fraudulent bookings, and we may change or end the referral programme at any time. Rewards earned before a change will still be honoured.
           </p>
+
+          <h3 className="text-lg font-semibold mt-5 mb-2">Live gifts and coins</h3>
+          <p className="text-gray-700 leading-relaxed">
+            In the App you can buy coins through the App Store or Google Play and spend them on virtual gifts for people who are live. Coins and gifts are a licence to use a feature of the App: they have no cash value, cannot be exchanged for money by the buyer, and cannot be transferred to another account. A gift is sent as soon as you tap it and cannot be undone. Refunds of coin purchases are handled by Apple or Google under their own policies; if a purchase is refunded, we remove the refunded coins from your balance, which may become negative, and you will not be able to send gifts until it is back above zero.
+          </p>
+          <p className="text-gray-700 leading-relaxed mt-3">
+            If you go live and receive gifts, you earn 70% of each gift&apos;s value (100 coins earn £0.70); SafeHome keeps the remaining 30%. Earnings appear under Live Gift Earnings in your profile, and you can withdraw once they reach £20 using the Withdraw button, which opens an email to our team; we will reply to arrange payment. Earnings from gifts paid for with coins that are later refunded may be withheld or deducted from future payouts. We may withhold earnings connected to fraud or abuse, and we may change the gift catalogue, prices or earnings rate in the future; earnings already received will be honoured at the rate that applied when they were received.
+          </p>
         </section>
 
         <section>
