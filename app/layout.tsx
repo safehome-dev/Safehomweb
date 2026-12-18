@@ -26,6 +26,11 @@ export const metadata: Metadata = {
   },
   description: DESCRIPTION,
   applicationName: SITE_NAME,
+  // Google Search Console ownership proof for https://safehomweb.vercel.app/,
+  // which Google's OAuth branding verification requires.
+  verification: {
+    google: "g8LBbU5_OhNJHrAfxOolCaRLKL2TWVWb63g7WnISZjM",
+  },
   keywords: [
     "rooms to rent",
     "room for rent",
