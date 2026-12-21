@@ -117,6 +117,9 @@ export default function TermsOfService() {
           <p className="text-gray-700 leading-relaxed mt-3">
             If you go live and receive gifts, you earn 70% of each gift&apos;s value (100 coins earn £0.70); SafeHome keeps the remaining 30%. Earnings appear under Live Gift Earnings in your profile, and you can withdraw once they reach £20 using the Withdraw button, which opens an email to our team; we will reply to arrange payment. Earnings from gifts paid for with coins that are later refunded may be withheld or deducted from future payouts. We may withhold earnings connected to fraud or abuse, and we may change the gift catalogue, prices or earnings rate in the future; earnings already received will be honoured at the rate that applied when they were received.
           </p>
+          <p className="text-gray-700 leading-relaxed mt-3">
+            Hosts who are live can challenge each other to a live battle. During a battle, coins gifted to each host count as points for their side, and points count double in the final 30 seconds. Battles are for fun: gifts sent during a battle are paid out to the host they were sent to in exactly the same way as any other gift, and the winner receives a win on their profile, not money or any other prize. A host who leaves a battle early forfeits it.
+          </p>
         </section>
 
         <section>
